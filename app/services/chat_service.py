@@ -1,10 +1,10 @@
 from typing import Any
 
-def build_prompt(question: str, docs: list[dict]) -> str:
+def build_prompt(question: str, docs: list[dict], prompt_id: str = "default", prompt_rev: int = 1) -> str:
     ctx = []
     for d in docs:
         meta = d["metadata"]
-        tag = f"[{meta.get('source','doc')}#{meta.get('ordinal',0)}]"
+        tag = f"[{meta.get('source', 'doc')}#{meta.get('ordinal', 0)}]"
         ctx.append(f"{tag} {d['document']}")
     context = "\n\n".join(ctx)
     return (
@@ -20,18 +20,36 @@ class ChatService:
         self._vs = vector_store
         self._top_k = top_k
 
-    async def chat(self, question: str, space: str = "default", k: int | None = None) -> dict[str, Any]:
+    async def chat(
+        self,
+        question: str,
+        space: str = "default",
+        k: int | None = None,
+        *,
+        prompt_id: str = "default",
+        prompt_rev: int = 1,
+        request_id: str
+    ) -> dict[str, Any]:
         k = k or self._top_k
         qvec = (await self._embed([question]))[0]
         res = self._vs.query(qvec, k, space)
+
         docs = [
             {"id": res["ids"][0][i], "document": res["documents"][0][i], "metadata": res["metadatas"][0][i]}
             for i in range(len(res["ids"][0]))
         ]
-        if not res["ids"] or not res["ids"][0]:
-            return {"answer": "I don’t have context for that yet. Try ingesting more docs.", "citations": []}
 
-        prompt = build_prompt(question, docs)
+        if not res["ids"] or not res["ids"][0]:
+            return {
+                "answer": "I don’t have context for that yet. Try ingesting more docs.",
+                "citations": [],
+                "usage": None,
+                "prompt_id": prompt_id,
+                "prompt_rev": prompt_rev,
+                "request_id": request_id,
+            }
+
+        prompt = build_prompt(question, docs, prompt_id, prompt_rev)
         answer = await self._generate(prompt)
 
         citations = [
@@ -43,4 +61,12 @@ class ChatService:
             }
             for d in docs
         ]
-        return {"answer": answer, "citations": citations}
+
+        return {
+            "answer": answer,
+            "citations": citations,
+            "usage": None,
+            "prompt_id": prompt_id,
+            "prompt_rev": prompt_rev,
+            "request_id": request_id,
+        }

@@ -1,4 +1,3 @@
-# app/api/deps.py
 from fastapi import Depends, Request
 from app.core.config import settings
 from app.services.ollama import OllamaClient
